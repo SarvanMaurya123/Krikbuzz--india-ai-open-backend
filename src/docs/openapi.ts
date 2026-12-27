@@ -481,7 +481,7 @@ export const openApiSpec = {
       post: {
         tags: ["Predictions"],
         summary: "Submit one pre-over bucket prediction as a fan",
-        security: [{ accessCookie: [] }],
+        security: [{ bearerAuth: [] }, { accessCookie: [] }],
         parameters: [
           {
             name: "id",
@@ -716,7 +716,7 @@ export const openApiSpec = {
       post: {
         tags: ["Chat"],
         summary: "Moderate, rate-limit, persist and broadcast a chat message",
-        security: [{ accessCookie: [] }],
+        security: [{ bearerAuth: [] }, { accessCookie: [] }],
         parameters: [
           {
             name: "id",
@@ -927,7 +927,7 @@ export const openApiSpec = {
       post: {
         tags: ["Commentary"],
         summary: "Requeue a terminally failed commentary job (admin only)",
-        security: [{ accessCookie: [] }],
+        security: [{ bearerAuth: [] }, { accessCookie: [] }],
         parameters: [
           {
             name: "id",
@@ -996,7 +996,7 @@ export const openApiSpec = {
       post: {
         tags: ["Simulator"],
         summary: "Control the demo simulator (admin only)",
-        security: [{ accessCookie: [] }],
+        security: [{ bearerAuth: [] }, { accessCookie: [] }],
         parameters: [
           {
             name: "id",
@@ -1054,7 +1054,7 @@ export const openApiSpec = {
       get: {
         tags: ["Admin"],
         summary: "List users with pagination, search, and role/status filters (admin only)",
-        security: [{ accessCookie: [] }],
+        security: [{ bearerAuth: [] }, { accessCookie: [] }],
         parameters: [
           { name: "page", in: "query", schema: { type: "integer", minimum: 1, default: 1 } },
           { name: "limit", in: "query", schema: { type: "integer", minimum: 1, maximum: 100, default: 20 } },
@@ -1095,7 +1095,7 @@ export const openApiSpec = {
       patch: {
         tags: ["Admin"],
         summary: "Change a user's role with self/last-admin protection (admin only)",
-        security: [{ accessCookie: [] }],
+        security: [{ bearerAuth: [] }, { accessCookie: [] }],
         parameters: [
           { name: "id", in: "path", required: true, schema: { type: "string", pattern: "^[0-9a-fA-F]{24}$" } },
         ],
@@ -1119,7 +1119,7 @@ export const openApiSpec = {
       patch: {
         tags: ["Admin"],
         summary: "Enable or disable a user and revoke sessions on disable (admin only)",
-        security: [{ accessCookie: [] }],
+        security: [{ bearerAuth: [] }, { accessCookie: [] }],
         parameters: [
           { name: "id", in: "path", required: true, schema: { type: "string", pattern: "^[0-9a-fA-F]{24}$" } },
         ],
@@ -1143,7 +1143,7 @@ export const openApiSpec = {
       post: {
         tags: ["Admin"],
         summary: "Revoke all refresh sessions for a user (admin only)",
-        security: [{ accessCookie: [] }],
+        security: [{ bearerAuth: [] }, { accessCookie: [] }],
         parameters: [
           { name: "id", in: "path", required: true, schema: { type: "string", pattern: "^[0-9a-fA-F]{24}$" } },
         ],
@@ -1157,7 +1157,7 @@ export const openApiSpec = {
       get: {
         tags: ["Admin"],
         summary: "List recent admin audit records (admin only)",
-        security: [{ accessCookie: [] }],
+        security: [{ bearerAuth: [] }, { accessCookie: [] }],
         parameters: [
           { name: "limit", in: "query", schema: { type: "integer", minimum: 1, maximum: 100, default: 50 } },
         ],
