@@ -4,7 +4,10 @@ import type {
   VerifiedMatchContext,
 } from "./ai-provider.js";
 import { formatVerifiedAnswer } from "./answer-template.js";
-import { GeminiMatchAnswerProvider } from "./gemini.provider.js";
+import {
+  DEFAULT_GEMINI_MODEL,
+  GeminiMatchAnswerProvider,
+} from "./gemini.provider.js";
 
 export type { MatchAnswerProvider, VerifiedMatchContext } from "./ai-provider.js";
 export { formatVerifiedAnswer } from "./answer-template.js";
@@ -34,7 +37,7 @@ export function getMatchAnswerProvider(): MatchAnswerProvider {
     cachedProvider = useGemini
       ? new GeminiMatchAnswerProvider({
           apiKey,
-          model: env.GEMINI_MODEL.trim() || "gemini-1.5-flash",
+          model: env.GEMINI_MODEL.trim() || DEFAULT_GEMINI_MODEL,
           timeoutMs: env.AI_ASK_TIMEOUT_MS,
         })
       : new LocalMatchAnswerProvider();

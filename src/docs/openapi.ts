@@ -38,7 +38,7 @@ export const openApiSpec = {
     title: "Krikbuzz Live API",
     version: "1.0.0",
     description:
-      "Backend API documentation. Auth uses HttpOnly cookies: accessToken (10 minutes) and refreshToken (stored hashed in MongoDB). Realtime events are delivered over native WebSocket at /ws?matchId=<id>&since=<seq> as JSON ball, chat, and asynchronous commentary events.",
+      "Backend API documentation. Auth supports both Authorization: Bearer <token> and HttpOnly cookies (accessToken, refreshToken). Signup and login return { token, user }. Realtime events are delivered over native WebSocket at /ws?matchId=<id>&since=<seq> as JSON ball, chat, commentary, and innings_summary events.",
   },
   servers: [{ url: "/" }],
   tags: [
@@ -96,14 +96,10 @@ export const openApiSpec = {
         },
         responses: {
           "201": {
-            description: "User created. Tokens are issued only on login.",
+            description: "User created as fan; returns Bearer token and sets auth cookies.",
             content: {
               "application/json": {
-                schema: {
-                  type: "object",
-                  properties: { user: { $ref: "#/components/schemas/User" } },
-                  required: ["user"],
-                },
+                schema: authResponse,
               },
             },
           },
@@ -194,7 +190,7 @@ export const openApiSpec = {
       get: {
         tags: ["Auth"],
         summary: "Get the current authenticated user",
-        security: [{ accessCookie: [] }],
+        security: [{ bearerAuth: [] }, { accessCookie: [] }],
         responses: {
           "200": {
             description: "Current user",
@@ -270,6 +266,75 @@ export const openApiSpec = {
             content: { "application/json": { schema: { $ref: "#/components/schemas/Error" } } },
           },
         },
+      },
+    },
+    "/api/admin/overview": {
+      get: {
+        tags: ["Admin"],
+        summary: "Get aggregated platform metrics and live WebSocket viewer counts",
+        security: [{ bearerAuth: [] }, { accessCookie: [] }],
+        responses: {
+          "200": { description: "Platform overview stats" },
+          "403": { description: "Admin role required" },
+        },
+      },
+    },
+    "/api/matches/{id}/analytics": {
+      get: {
+        tags: ["Matches"],
+        summary: "Get win probability, partnership, run distribution, fall of wickets, and top performers",
+        parameters: [
+          { name: "id", in: "path", required: true, schema: { type: "string", example: "demo" } },
+        ],
+        responses: {
+          "200": { description: "Computed live match analytics" },
+          "404": { description: "Match not found" },
+        },
+      },
+    },
+    "/api/matches/{id}/reactions": {
+      get: {
+        tags: ["Matches"],
+        summary: "Get persisted reaction counts for a match",
+        parameters: [
+          { name: "id", in: "path", required: true, schema: { type: "string", example: "demo" } },
+        ],
+        responses: { "200": { description: "Emoji reaction counters" } },
+      },
+      post: {
+        tags: ["Matches"],
+        summary: "Submit a live emoji reaction and broadcast it over /ws",
+        parameters: [
+          { name: "id", in: "path", required: true, schema: { type: "string", example: "demo" } },
+        ],
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: {
+                type: "object",
+                required: ["emoji"],
+                properties: {
+                  emoji: { type: "string", enum: ["🔥", "👏", "🏏", "😱", "💯", "🎉"] },
+                },
+              },
+            },
+          },
+        },
+        responses: {
+          "201": { description: "Reaction counted and broadcast" },
+          "429": { description: "Rate limited" },
+        },
+      },
+    },
+    "/api/matches/{id}/viewers": {
+      get: {
+        tags: ["Matches"],
+        summary: "Get current live WebSocket viewer count for a match",
+        parameters: [
+          { name: "id", in: "path", required: true, schema: { type: "string", example: "demo" } },
+        ],
+        responses: { "200": { description: "Live viewer count" } },
       },
     },
     "/api/matches/{id}/balls": {
@@ -586,7 +651,68 @@ export const openApiSpec = {
         },
       },
     },
+    "/api/matches/{id}/predictions/me": {
+      get: {
+        tags: ["Predictions"],
+        summary: "List the current user's predictions for a match",
+        security: [{ bearerAuth: [] }, { accessCookie: [] }],
+        parameters: [
+          {
+            name: "id",
+            in: "path",
+            required: true,
+            schema: { type: "string", example: "demo" },
+          },
+        ],
+        responses: {
+          "200": {
+            description: "Current user's predictions",
+          },
+          "401": {
+            description: "Authentication required",
+            content: { "application/json": { schema: { $ref: "#/components/schemas/Error" } } },
+          },
+        },
+      },
+    },
+    "/api/matches/{id}/commentary": {
+      get: {
+        tags: ["Commentary"],
+        summary: "List persisted ball commentary for a match",
+        parameters: [
+          { name: "id", in: "path", required: true, schema: { type: "string", example: "demo" } },
+          { name: "since", in: "query", required: false, schema: { type: "integer", minimum: 0, default: 0 } },
+          { name: "limit", in: "query", required: false, schema: { type: "integer", minimum: 1, maximum: 500, default: 200 } },
+        ],
+        responses: {
+          "200": { description: "Persisted commentary items" },
+        },
+      },
+    },
+    "/api/matches/{id}/innings-summaries": {
+      get: {
+        tags: ["Commentary"],
+        summary: "List AI-generated innings summaries with 3 highlights",
+        parameters: [
+          { name: "id", in: "path", required: true, schema: { type: "string", example: "demo" } },
+        ],
+        responses: {
+          "200": { description: "Stored innings summaries" },
+        },
+      },
+    },
     "/api/matches/{id}/chat": {
+      get: {
+        tags: ["Chat"],
+        summary: "List recent approved chat messages for a match",
+        parameters: [
+          { name: "id", in: "path", required: true, schema: { type: "string", example: "demo" } },
+          { name: "limit", in: "query", required: false, schema: { type: "integer", minimum: 1, maximum: 200, default: 50 } },
+        ],
+        responses: {
+          "200": { description: "Recent approved chat messages in chronological order" },
+        },
+      },
       post: {
         tags: ["Chat"],
         summary: "Moderate, rate-limit, persist and broadcast a chat message",
@@ -1138,6 +1264,11 @@ export const openApiSpec = {
       Error: errorResponse,
     },
     securitySchemes: {
+      bearerAuth: {
+        type: "http",
+        scheme: "bearer",
+        bearerFormat: "JWT",
+      },
       accessCookie: {
         type: "apiKey",
         in: "cookie",

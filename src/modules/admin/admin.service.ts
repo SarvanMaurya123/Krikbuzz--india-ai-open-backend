@@ -5,9 +5,15 @@ import {
   AdminOperationLockModel,
 } from "../../models/admin-operation-lock.model.js";
 import { AdminAuditLogModel } from "../../models/admin-audit-log.model.js";
+import { ChatMessageModel } from "../../models/chat-message.model.js";
+import { CommentaryJobModel } from "../../models/commentary-job.model.js";
+import { MatchReactionModel } from "../../models/match-reaction.model.js";
+import { MatchModel } from "../../models/match.model.js";
 import { RefreshTokenModel } from "../../models/refresh-token.model.js";
 import { UserModel } from "../../models/user.model.js";
+import { matchStream } from "../../realtime/match-stream.js";
 import { AppError } from "../../shared/errors/app-error.js";
+import { isDuplicateKeyError } from "../../shared/errors/mongo-errors.js";
 
 const LOCK_TTL_MS = 15_000;
 
@@ -47,15 +53,6 @@ export interface ListUsersInput {
   search?: string;
   role?: AdminRole;
   status?: UserStatus;
-}
-
-function isDuplicateKeyError(error: unknown): boolean {
-  return (
-    typeof error === "object" &&
-    error !== null &&
-    "code" in error &&
-    (error as { code?: unknown }).code === 11000
-  );
 }
 
 function toIso(value: Date | string | undefined): string | undefined {
@@ -358,6 +355,61 @@ export async function listAuditLogs(limit: number): Promise<
     ip: typeof log.ip === "string" ? log.ip : null,
     createdAt: toIso(log.createdAt as Date | string | undefined),
   }));
+}
+
+export async function getAdminOverview() {
+  const [
+    totalUsers,
+    activeUsers,
+    disabledUsers,
+    adminCount,
+    totalMatches,
+    liveMatches,
+    runningSimulators,
+    completedCommentary,
+    failedCommentary,
+    queuedCommentary,
+    chatMessages,
+    reactionTotals,
+  ] = await Promise.all([
+    UserModel.countDocuments(),
+    UserModel.countDocuments({ status: "active" }),
+    UserModel.countDocuments({ status: "disabled" }),
+    UserModel.countDocuments({ role: "admin" }),
+    MatchModel.countDocuments(),
+    MatchModel.countDocuments({ status: "live" }),
+    MatchModel.countDocuments({ "simulator.enabled": true }),
+    CommentaryJobModel.countDocuments({ status: "completed" }),
+    CommentaryJobModel.countDocuments({ status: "failed" }),
+    CommentaryJobModel.countDocuments({ status: "queued" }),
+    ChatMessageModel.countDocuments({ "moderation.status": "approved" }),
+    MatchReactionModel.aggregate<{ total: number }>([
+      { $group: { _id: null, total: { $sum: "$total" } } },
+    ]),
+  ]);
+
+  return {
+    users: {
+      total: totalUsers,
+      active: activeUsers,
+      disabled: disabledUsers,
+      admins: adminCount,
+      fans: Math.max(0, totalUsers - adminCount),
+    },
+    matches: {
+      total: totalMatches,
+      live: liveMatches,
+      runningSimulators,
+    },
+    commentary: {
+      completed: completedCommentary,
+      failed: failedCommentary,
+      queued: queuedCommentary,
+    },
+    chatMessages,
+    reactions: reactionTotals[0]?.total ?? 0,
+    activeViewers: matchStream.totalSubscriberCount(),
+  };
 }
 
 export async function setUserRoleByEmail(

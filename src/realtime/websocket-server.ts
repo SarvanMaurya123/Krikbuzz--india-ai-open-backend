@@ -3,6 +3,8 @@ import type { Duplex } from "node:stream";
 import { WebSocket, WebSocketServer } from "ws";
 import { allowedOrigins } from "../config/env.js";
 import { logger } from "../config/logger.js";
+import { publishPresenceEvent } from "./event-publisher.js";
+import { matchStream } from "./match-stream.js";
 import {
   CLOSE_INTERNAL,
   CLOSE_RETRY_LATER,
@@ -11,7 +13,10 @@ import {
 } from "./replay-coordinator.js";
 import { parseWsQuery, WS_PATH, type ParsedWsQuery } from "./protocol.js";
 
-export type WebSocketServerOptions = ReplayCoordinatorOptions;
+export interface WebSocketServerOptions extends ReplayCoordinatorOptions {
+  enablePresence?: boolean;
+  presenceDebounceMs?: number;
+}
 
 export interface WebSocketService {
   wss: WebSocketServer;
@@ -60,6 +65,24 @@ export function attachWebSocketServer(
 ): WebSocketService {
   const wss = new WebSocketServer({ noServer: true, maxPayload: 16 * 1024 });
   const coordinators = new Set<ReplayCoordinator>();
+  const presenceTimers = new Map<string, NodeJS.Timeout>();
+  const presenceEnabled = options.enablePresence === true;
+  const presenceDebounceMs = Math.max(25, options.presenceDebounceMs ?? 500);
+
+  const schedulePresenceBroadcast = (matchId: string): void => {
+    if (!presenceEnabled) return;
+    if (presenceTimers.has(matchId)) return;
+    const timer = setTimeout(() => {
+      presenceTimers.delete(matchId);
+      publishPresenceEvent({
+        type: "presence",
+        matchId,
+        data: { viewers: matchStream.subscriberCount(matchId) },
+      });
+    }, presenceDebounceMs);
+    timer.unref?.();
+    presenceTimers.set(matchId, timer);
+  };
 
   wss.on("error", (error) => {
     logger.error({ err: error }, "WebSocket server error");
@@ -114,6 +137,7 @@ export function attachWebSocketServer(
       ws.on("close", () => {
         coordinators.delete(coordinator);
         coordinator.dispose();
+        schedulePresenceBroadcast(query.matchId);
       });
 
       ws.on("error", (error) => {
@@ -124,13 +148,18 @@ export function attachWebSocketServer(
         coordinator.close(CLOSE_INTERNAL, "socket_error");
       });
 
-      void coordinator.start().catch((error) => {
-        logger.error(
-          { err: error, matchId: query.matchId, since: query.since },
-          "WebSocket replay failed",
-        );
-        coordinator.close(CLOSE_INTERNAL, "replay_failed");
-      });
+      void coordinator
+        .start()
+        .then(() => {
+          schedulePresenceBroadcast(query.matchId);
+        })
+        .catch((error) => {
+          logger.error(
+            { err: error, matchId: query.matchId, since: query.since },
+            "WebSocket replay failed",
+          );
+          coordinator.close(CLOSE_INTERNAL, "replay_failed");
+        });
     });
   };
 
@@ -141,6 +170,11 @@ export function attachWebSocketServer(
     if (closePromise) return closePromise;
     closePromise = new Promise((resolve) => {
       server.off("upgrade", handleUpgrade);
+
+      for (const timer of presenceTimers.values()) {
+        clearTimeout(timer);
+      }
+      presenceTimers.clear();
 
       for (const coordinator of [...coordinators]) {
         coordinator.close(CLOSE_RETRY_LATER, "server_shutdown");

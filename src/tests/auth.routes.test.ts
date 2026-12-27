@@ -103,7 +103,7 @@ beforeEach(() => {
 });
 
 describe("POST /api/auth/signup", () => {
-  it("registers a user and does not issue tokens", async () => {
+  it("registers a user as fan and issues bearer token and cookies", async () => {
     userModel.exists.mockResolvedValue(null);
     userModel.create.mockResolvedValue(fanUser);
 
@@ -115,17 +115,17 @@ describe("POST /api/auth/signup", () => {
     });
 
     expect(response.status).toBe(201);
-    expect(response.body).toEqual({
-      user: {
-        id: "user-1",
-        name: "Cricket Fan",
-        email: "fan@example.com",
-        role: "fan",
-      },
+    expect(typeof response.body.token).toBe("string");
+    expect(response.body.user).toEqual({
+      id: "user-1",
+      name: "Cricket Fan",
+      email: "fan@example.com",
+      role: "fan",
     });
-    expect(response.body).not.toHaveProperty("token");
-    expect(response.headers["set-cookie"]).toBeUndefined();
-    expect(refreshTokenModel.create).not.toHaveBeenCalled();
+    const cookies = setCookies(response);
+    expect(cookies).toContain("accessToken=");
+    expect(cookies).toContain("refreshToken=");
+    expect(refreshTokenModel.create).toHaveBeenCalledTimes(1);
 
     expect(userModel.exists).toHaveBeenCalledWith({ email: "fan@example.com" });
     expect(userModel.create.mock.calls[0]?.[0]).not.toHaveProperty("role");
@@ -315,6 +315,27 @@ describe("GET /api/auth/me", () => {
     const response = await request(app)
       .get("/api/auth/me")
       .set("Cookie", `accessToken=${token}`);
+
+    expect(response.status).toBe(200);
+    expect(response.body.user).toEqual({
+      id: "user-1",
+      name: "Cricket Fan",
+      email: "fan@example.com",
+      role: "fan",
+    });
+  });
+
+  it("returns the current user for a valid Bearer authorization header", async () => {
+    const token = jwt.sign(
+      { sub: "user-1", role: "fan" },
+      env.JWT_ACCESS_SECRET,
+      { expiresIn: "10m" },
+    );
+    userModel.findById.mockReturnValue(mockAuthUser(fanUser));
+
+    const response = await request(app)
+      .get("/api/auth/me")
+      .set("Authorization", `Bearer ${token}`);
 
     expect(response.status).toBe(200);
     expect(response.body.user).toEqual({

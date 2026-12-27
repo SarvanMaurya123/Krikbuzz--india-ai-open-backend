@@ -20,6 +20,8 @@ export interface BallCommentaryInput {
   seq: number;
   innings: number;
   over: number;
+  overNumber?: number;
+  overDisplay?: string;
   totalRuns: number;
   isWicket: boolean;
   text?: string;
@@ -73,13 +75,50 @@ export interface MatchPredictionContext {
   facts: Record<string, string | number | boolean | null>;
 }
 
+export interface MatchPredictionProbabilities {
+  "0-5": number;
+  "6-10": number;
+  "11+": number;
+}
+
 export interface MatchPredictionResult {
   bucket: PredictionBucket;
   confidence: number;
   reasoning: string;
+  expectedRuns?: number;
+  probabilities?: MatchPredictionProbabilities;
+  factors?: string[];
 }
 
 export interface MatchPredictionProvider {
   readonly name?: string;
   predict(input: MatchPredictionContext): Promise<MatchPredictionResult>;
+}
+
+export interface InningsSummaryInput {
+  matchId: string;
+  generation: number;
+  innings: number;
+  battingTeamName: string;
+  bowlingTeamName: string;
+  runs: number;
+  wickets: number;
+  overs: string;
+  runRate: number;
+  extras: number;
+  fours: number;
+  sixes: number;
+  target: number | null;
+  topBatter: { name: string; runs: number; balls: number } | null;
+  topBowler: { name: string; wickets: number; runsConceded: number; overs: string } | null;
+}
+
+export interface InningsSummaryResult {
+  overview: string;
+  highlights: [string, string, string];
+}
+
+export interface InningsSummaryProvider {
+  readonly name?: string;
+  generateInningsSummary(input: InningsSummaryInput): Promise<InningsSummaryResult>;
 }

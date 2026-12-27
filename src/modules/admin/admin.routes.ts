@@ -3,6 +3,7 @@ import { requireAuth } from "../../middleware/require-auth.js";
 import { requireRole } from "../../middleware/require-role.js";
 import { AppError } from "../../shared/errors/app-error.js";
 import {
+  getAdminOverview,
   listAuditLogs,
   listUsers,
   revokeUserSessions,
@@ -34,6 +35,15 @@ function actorFromRequest(req: Request): AdminActor {
 }
 
 adminRouter.use(requireAuth, requireRole("admin"));
+
+adminRouter.get("/overview", async (_req, res, next) => {
+  try {
+    const overview = await getAdminOverview();
+    res.status(200).json({ overview });
+  } catch (error) {
+    next(error);
+  }
+});
 
 adminRouter.get("/users", async (req, res, next) => {
   try {

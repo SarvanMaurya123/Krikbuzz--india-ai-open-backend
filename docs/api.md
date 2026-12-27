@@ -2,10 +2,9 @@
 
 Base path: `/api`. Interactive schema and examples: `/api-docs/`.
 
-Auth uses HttpOnly cookies set by login/refresh (`accessToken`, `refreshToken`).
-Login also returns the short-lived access token in the JSON body. Protected
-routes accept the access token from the cookie (or `Authorization: Bearer` if
-present). Error bodies use:
+Auth uses HttpOnly cookies set by signup/login/refresh (`accessToken`, `refreshToken`)
+and also supports `Authorization: Bearer <token>` on protected routes.
+Signup and login both return the short-lived access token in the JSON body (`{ token, user }`). Error bodies use:
 
 ```json
 { "error": { "code": "STABLE_CODE", "message": "Safe message", "details": [] } }
@@ -21,7 +20,7 @@ present). Error bodies use:
 
 | Method | Path | Auth | Request | Success |
 | --- | --- | --- | --- | --- |
-| POST | `/auth/signup` | none | `{ name, email, password }` | `201 { user }` |
+| POST | `/auth/signup` | none | `{ name, email, password }` | `201 { token, user }` + cookies |
 | POST | `/auth/login` | none | `{ email, password }` | `200 { token, user }` + cookies |
 | POST | `/auth/refresh` | refresh cookie | empty | `200 { token, user }` + rotated cookies |
 | POST | `/auth/logout` | optional refresh cookie | empty | `200 { message }` |
@@ -85,6 +84,7 @@ resetting status). Fan requests receive `403`.
 
 | Method | Path | Auth | Request | Success |
 | --- | --- | --- | --- | --- |
+| GET | `/matches/:id/predictions/me` | any active user | — | `200 { predictions }` |
 | POST | `/matches/:id/predictions/insight` | none | `{ innings, over }` | `200 { insight }` |
 | POST | `/matches/:id/predictions` | fan | `{ innings, over, bucket }` | `201 { prediction }` |
 | GET | `/matches/:id/leaderboard` | none | — | `200 { leaderboard }` |
@@ -102,6 +102,7 @@ facts and returns a bucket, confidence, explanation, source, and basis.
 
 | Method | Path | Auth | Request | Success |
 | --- | --- | --- | --- | --- |
+| GET | `/matches/:id/chat?limit=50` | none | — | `200 { messages }` |
 | POST | `/matches/:id/chat` | any active user | `{ "text": "..." }` | `201 { message }` |
 
 Text is normalized, 1–500 characters. Per-user rate limit returns
@@ -122,10 +123,12 @@ unavailable information returns `200` with an explicit refusal/not-available
 answer rather than a guess. Rate limiting returns `429 RATE_LIMITED` with
 `Retry-After`. Prompt-injection patterns are refused without calling the LLM.
 
-## Commentary admin
+## Commentary and innings summaries
 
 | Method | Path | Auth | Success |
 | --- | --- | --- | --- |
+| GET | `/matches/:id/commentary?since=0&limit=200` | none | `200 { commentary }` |
+| GET | `/matches/:id/innings-summaries` | none | `200 { summaries }` |
 | POST | `/matches/:id/commentary/:seq/reprocess` | admin | `202 { "status": "queued" }` |
 
 Only terminally failed jobs are requeued. Unknown commentary returns

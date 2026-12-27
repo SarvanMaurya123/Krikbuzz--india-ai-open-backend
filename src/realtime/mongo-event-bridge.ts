@@ -35,16 +35,6 @@ function toIsoDate(value: unknown, fallback: Date): string {
   return Number.isNaN(date.getTime()) ? fallback.toISOString() : date.toISOString();
 }
 
-function toDate(value: unknown, fallback: Date): Date {
-  const date =
-    value instanceof Date
-      ? value
-      : typeof value === "string" || typeof value === "number"
-        ? new Date(value)
-        : fallback;
-  return Number.isNaN(date.getTime()) ? fallback : date;
-}
-
 export function startMongoEventBridge(): MongoEventBridgeHandle {
   let stopped = false;
   let reconnectTimer: NodeJS.Timeout | undefined;

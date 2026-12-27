@@ -1,6 +1,9 @@
 import { env } from "../../config/env.js";
 import { logger } from "../../config/logger.js";
 import { enqueueBallCommentary } from "../../jobs/commentary.worker.js";
+import { generateAndPublishInningsSummary } from "../../jobs/innings-summary.worker.js";
+import { publishLeaderboardEvent } from "../../realtime/event-publisher.js";
+import { getLeaderboard } from "../leaderboard/leaderboard.service.js";
 import { handleCommittedDeliveryForPredictions } from "../predictions/prediction.service.js";
 import { DEMO_MATCH_ID } from "./demo-match.js";
 import { ensureDemoMatch } from "./simulator.service.js";
@@ -21,6 +24,22 @@ export async function startDemoSimulator(): Promise<SimulatorHandle> {
     afterCommit: async (ball, next) => {
       try {
         await handleCommittedDeliveryForPredictions(ball, next);
+        if (ball.isLegalDelivery && next.legalBallsInOver === 0) {
+          const leaderboard = await getLeaderboard(ball.matchId);
+          publishLeaderboardEvent({
+            type: "leaderboard",
+            matchId: ball.matchId,
+            data: {
+              leaderboard: leaderboard.map((entry) => ({
+                ...entry,
+                updatedAt:
+                  entry.updatedAt instanceof Date
+                    ? entry.updatedAt.toISOString()
+                    : String(entry.updatedAt),
+              })),
+            },
+          });
+        }
       } catch (error) {
         logger.error(
           { err: error, matchId: ball.matchId, seq: ball.seq },
@@ -34,6 +53,28 @@ export async function startDemoSimulator(): Promise<SimulatorHandle> {
           { err: error, matchId: ball.matchId, seq: ball.seq },
           "Failed to enqueue ball commentary",
         );
+      }
+      if (
+        next.currentInnings !== ball.innings ||
+        next.generation !== ball.generation
+      ) {
+        try {
+          await generateAndPublishInningsSummary(
+            ball.matchId,
+            ball.generation,
+            ball.innings,
+          );
+        } catch (error) {
+          logger.error(
+            {
+              err: error,
+              matchId: ball.matchId,
+              generation: ball.generation,
+              innings: ball.innings,
+            },
+            "Failed to generate innings summary",
+          );
+        }
       }
     },
   });

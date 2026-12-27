@@ -18,8 +18,17 @@ declare global {
   }
 }
 
+function extractAccessToken(req: Request): string | undefined {
+  const authHeader = req.headers.authorization;
+  if (typeof authHeader === "string" && authHeader.startsWith("Bearer ")) {
+    const bearer = authHeader.slice(7).trim();
+    if (bearer.length > 0) return bearer;
+  }
+  return req.cookies?.[ACCESS_TOKEN_COOKIE] as string | undefined;
+}
+
 export function requireAuth(req: Request, _res: Response, next: NextFunction): void {
-  const token = req.cookies?.[ACCESS_TOKEN_COOKIE] as string | undefined;
+  const token = extractAccessToken(req);
 
   if (!token) {
     next(new AppError(401, "UNAUTHORIZED", "Authentication required"));

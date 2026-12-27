@@ -1,11 +1,13 @@
 import { env } from "../../config/env.js";
+import { logger } from "../../config/logger.js";
 import type {
   ModerationProvider,
   ModerationResult,
 } from "./ai-provider.js";
-import { GeminiModerationProvider } from "./gemini.provider.js";
-import { MistralModerationProvider } from "./mistral.provider.js";
-import { OpenRouterModerationProvider } from "./openrouter.provider.js";
+import {
+  DEFAULT_GEMINI_MODEL,
+  GeminiModerationProvider,
+} from "./gemini.provider.js";
 
 export type {
   ModerationProvider,
@@ -18,7 +20,7 @@ const BLOCKED_PATTERNS: Array<{ pattern: RegExp; reasonCode: string }> = [
     reasonCode: "ABUSE",
   },
   {
-    pattern: /\b(?:fuck|fucking|shit|bitch|asshole|bastard)\b/i,
+    pattern: /\b(?:fuck|fucking|shit|bitch|asshole|bastard|dick|crap)\b/i,
     reasonCode: "PROFANITY",
   },
   {
@@ -46,6 +48,46 @@ export class LocalModerationProvider implements ModerationProvider {
   }
 }
 
+export class ResilientModerationProvider implements ModerationProvider {
+  private readonly local = new LocalModerationProvider();
+  private cooldownUntil = 0;
+
+  constructor(
+    private readonly primary: ModerationProvider,
+    private readonly primaryName: string,
+    private readonly cooldownMs = 15_000,
+  ) {}
+
+  async moderateText(input: string): Promise<ModerationResult> {
+    const localResult = await this.local.moderateText(input);
+    if (localResult.status === "blocked") {
+      return localResult;
+    }
+
+    if (Date.now() < this.cooldownUntil) {
+      return { status: "approved", provider: "local" };
+    }
+
+    try {
+      return await this.primary.moderateText(input);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      if (/429/.test(message)) {
+        this.cooldownUntil = Date.now() + this.cooldownMs;
+      }
+      logger.warn(
+        {
+          provider: this.primaryName,
+          errMessage: message,
+          cooldownMs: Date.now() < this.cooldownUntil ? this.cooldownMs : 0,
+        },
+        "Primary moderation provider unavailable; falling back to local safety rules",
+      );
+      return { status: "approved", provider: "local" };
+    }
+  }
+}
+
 let overrideProvider: ModerationProvider | null = null;
 let cachedProvider: ModerationProvider | null = null;
 
@@ -57,41 +99,18 @@ export function setModerationProvider(provider: ModerationProvider | null): void
 export function getModerationProvider(): ModerationProvider {
   if (overrideProvider) return overrideProvider;
   if (!cachedProvider) {
-    if (env.NODE_ENV !== "test" && env.AI_PROVIDER === "mistral") {
-      const apiKey = env.MISTRAL_API_KEY.trim();
-      if (apiKey) {
-        cachedProvider = new MistralModerationProvider({
-          apiKey,
-          model: env.MISTRAL_MODEL.trim() || "mistral-large-latest",
-          timeoutMs: env.MODERATION_TIMEOUT_MS,
-          maxAttempts: env.MODERATION_MAX_ATTEMPTS,
-        });
-      }
-    }
-
-    if (!cachedProvider && env.NODE_ENV !== "test" && env.AI_PROVIDER === "openrouter") {
-      const apiKey = env.OPENROUTER_API_KEY.trim();
-      if (apiKey) {
-        cachedProvider = new OpenRouterModerationProvider({
-          apiKey,
-          model:
-            env.OPENROUTER_MODEL.trim() ||
-            "google/gemma-4-26b-a4b-it:free",
-          timeoutMs: env.MODERATION_TIMEOUT_MS,
-          maxAttempts: env.MODERATION_MAX_ATTEMPTS,
-        });
-      }
-    }
-
-    if (!cachedProvider && env.NODE_ENV !== "test" && env.AI_PROVIDER === "gemini") {
+    if (env.NODE_ENV !== "test") {
       const apiKey = env.GEMINI_API_KEY.trim();
       if (apiKey) {
-        cachedProvider = new GeminiModerationProvider({
-          apiKey,
-          model: env.GEMINI_MODEL.trim() || "gemini-1.5-flash",
-          timeoutMs: env.MODERATION_TIMEOUT_MS,
-          maxAttempts: env.MODERATION_MAX_ATTEMPTS,
-        });
+        cachedProvider = new ResilientModerationProvider(
+          new GeminiModerationProvider({
+            apiKey,
+            model: env.GEMINI_MODEL.trim() || DEFAULT_GEMINI_MODEL,
+            timeoutMs: env.MODERATION_TIMEOUT_MS,
+            maxAttempts: env.MODERATION_MAX_ATTEMPTS,
+          }),
+          "gemini",
+        );
       }
     }
 

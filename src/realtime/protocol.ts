@@ -65,7 +65,71 @@ export interface CommentaryEvent {
   data: CommentaryEventData;
 }
 
-export type RealtimeEvent = BallEvent | ChatEvent | CommentaryEvent;
+export interface InningsSummaryEventData {
+  matchId: string;
+  generation: number;
+  innings: number;
+  battingTeamName: string;
+  bowlingTeamName: string;
+  runs: number;
+  wickets: number;
+  overs: string;
+  runRate: number;
+  overview: string;
+  highlights: [string, string, string];
+  provider: string;
+  createdAt: string;
+}
+
+export interface InningsSummaryEvent {
+  type: "innings_summary";
+  matchId: string;
+  data: InningsSummaryEventData;
+}
+
+export interface PresenceEvent {
+  type: "presence";
+  matchId: string;
+  data: {
+    viewers: number;
+  };
+}
+
+export interface ReactionEvent {
+  type: "reaction";
+  matchId: string;
+  data: {
+    emoji: string;
+    counts: Record<string, number>;
+    total: number;
+  };
+}
+
+export interface LeaderboardEvent {
+  type: "leaderboard";
+  matchId: string;
+  data: {
+    leaderboard: Array<{
+      rank: number;
+      userId: string;
+      name: string;
+      totalPoints: number;
+      correctPredictions: number;
+      adjacentPredictions: number;
+      predictionCount: number;
+      updatedAt: string;
+    }>;
+  };
+}
+
+export type RealtimeEvent =
+  | BallEvent
+  | ChatEvent
+  | CommentaryEvent
+  | InningsSummaryEvent
+  | PresenceEvent
+  | ReactionEvent
+  | LeaderboardEvent;
 
 export interface ParsedWsQuery {
   matchId: string;

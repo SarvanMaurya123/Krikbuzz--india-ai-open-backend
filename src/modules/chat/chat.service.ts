@@ -31,6 +31,52 @@ function normalizeText(text: string): string {
   return normalized;
 }
 
+export async function listChatMessages(
+  matchId: string,
+  requestedLimit = 50,
+): Promise<ChatMessageResponse[]> {
+  const matchExists = await MatchModel.exists({ _id: matchId });
+  if (!matchExists) {
+    throw new AppError(404, "MATCH_NOT_FOUND", "Match not found");
+  }
+
+  const limit = Math.min(Math.max(requestedLimit, 1), 200);
+  const docs = await ChatMessageModel.find({
+    matchId,
+    "moderation.status": "approved",
+  })
+    .sort({ createdAt: -1 })
+    .limit(limit)
+    .lean();
+
+  const userIds = [
+    ...new Set(docs.map((doc) => String(doc.userId))),
+  ];
+  const users = await UserModel.find({ _id: { $in: userIds } })
+    .select("name")
+    .lean();
+  const names = new Map(
+    users.map((user) => [
+      String((user as { _id?: unknown })._id),
+      user.name,
+    ]),
+  );
+
+  return [...docs].reverse().map((doc) => ({
+    id: String((doc as { _id?: unknown })._id),
+    matchId: doc.matchId,
+    user: {
+      id: String(doc.userId),
+      name: names.get(String(doc.userId)) ?? "Cricket Fan",
+    },
+    text: doc.text,
+    createdAt:
+      doc.createdAt instanceof Date
+        ? doc.createdAt.toISOString()
+        : new Date(doc.createdAt ?? Date.now()).toISOString(),
+  }));
+}
+
 export async function postChatMessage(
   matchId: string,
   userId: string,

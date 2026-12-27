@@ -5,7 +5,9 @@ import { BallModel } from "../models/ball.model.js";
 import { ChatMessageModel } from "../models/chat-message.model.js";
 import { CommentaryJobModel } from "../models/commentary-job.model.js";
 import { CommentaryModel } from "../models/commentary.model.js";
+import { InningsSummaryModel } from "../models/innings-summary.model.js";
 import { UserMatchScoreModel } from "../models/leaderboard.model.js";
+import { MatchReactionModel } from "../models/match-reaction.model.js";
 import { MatchModel } from "../models/match.model.js";
 import { PredictionModel } from "../models/prediction.model.js";
 import { RateLimitBucketModel } from "../models/rate-limit.model.js";
@@ -34,6 +36,8 @@ export async function connectDatabase(): Promise<void> {
     RateLimitBucketModel.syncIndexes(),
     CommentaryModel.syncIndexes(),
     CommentaryJobModel.syncIndexes(),
+    InningsSummaryModel.syncIndexes(),
+    MatchReactionModel.syncIndexes(),
     AdminAuditLogModel.syncIndexes(),
     AdminOperationLockModel.syncIndexes(),
   ]);

@@ -7,6 +7,7 @@ import { env } from "../../config/env.js";
 import { RefreshTokenModel } from "../../models/refresh-token.model.js";
 import { UserModel, type User } from "../../models/user.model.js";
 import { AppError } from "../../shared/errors/app-error.js";
+import { isDuplicateKeyError } from "../../shared/errors/mongo-errors.js";
 import type { LoginInput, SignupInput } from "./auth.validation.js";
 
 export interface PublicUser {
@@ -53,15 +54,6 @@ function hashRefreshToken(token: string): string {
   return createHash("sha256").update(token).digest("hex");
 }
 
-function isDuplicateKeyError(error: unknown): boolean {
-  return (
-    typeof error === "object" &&
-    error !== null &&
-    "code" in error &&
-    (error as { code?: unknown }).code === 11000
-  );
-}
-
 async function issueSession(
   user: PublicUser,
   session?: ClientSession,
@@ -83,7 +75,7 @@ async function issueSession(
   return { token: accessToken, accessToken, refreshToken, user };
 }
 
-export async function signup(input: SignupInput): Promise<PublicUser> {
+export async function signup(input: SignupInput): Promise<AuthResult> {
   const existing = await UserModel.exists({ email: input.email });
   if (existing) {
     throw new AppError(409, "EMAIL_TAKEN", "Email is already registered");
@@ -97,7 +89,7 @@ export async function signup(input: SignupInput): Promise<PublicUser> {
       email: input.email,
       passwordHash,
     });
-    return toPublicUser(user);
+    return issueSession(toPublicUser(user));
   } catch (error) {
     if (isDuplicateKeyError(error)) {
       throw new AppError(409, "EMAIL_TAKEN", "Email is already registered");

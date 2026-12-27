@@ -5,6 +5,7 @@ import { BallModel } from "../models/ball.model";
 import { ChatMessageModel } from "../models/chat-message.model";
 import { CommentaryJobModel } from "../models/commentary-job.model";
 import { CommentaryModel } from "../models/commentary.model";
+import { InningsSummaryModel } from "../models/innings-summary.model";
 import { UserMatchScoreModel } from "../models/leaderboard.model";
 import { MatchModel } from "../models/match.model";
 import { PredictionModel } from "../models/prediction.model";
@@ -119,6 +120,14 @@ describe("database indexes", () => {
         [{ expiresAt: 1 }, expect.objectContaining({ expireAfterSeconds: 0 })],
       ]),
     );
+    expect(InningsSummaryModel.schema.indexes()).toEqual(
+      expect.arrayContaining([
+        [
+          { matchId: 1, generation: 1, innings: 1 },
+          expect.objectContaining({ unique: true }),
+        ],
+      ]),
+    );
   });
 
   it("does not define duplicate index keys", () => {
@@ -133,6 +142,7 @@ describe("database indexes", () => {
       RateLimitBucketModel,
       CommentaryModel,
       CommentaryJobModel,
+      InningsSummaryModel,
       AdminAuditLogModel,
       AdminOperationLockModel,
     ]) {

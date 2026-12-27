@@ -3,7 +3,10 @@ import type {
   BallCommentaryInput,
   CommentaryProvider,
 } from "./ai-provider.js";
-import { GeminiCommentaryProvider } from "./gemini.provider.js";
+import {
+  DEFAULT_GEMINI_MODEL,
+  GeminiCommentaryProvider,
+} from "./gemini.provider.js";
 
 export type { CommentaryProvider } from "./ai-provider.js";
 
@@ -75,7 +78,7 @@ export function getCommentaryProvider(): CommentaryProvider {
     cachedProvider = useGemini
       ? new GeminiCommentaryProvider({
           apiKey,
-          model: env.GEMINI_MODEL.trim() || "gemini-1.5-flash",
+          model: env.GEMINI_MODEL.trim() || DEFAULT_GEMINI_MODEL,
           timeoutMs: env.AI_COMMENTARY_TIMEOUT_MS,
         })
       : new LocalCommentaryProvider();

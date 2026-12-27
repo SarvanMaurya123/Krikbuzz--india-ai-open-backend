@@ -12,6 +12,10 @@ import {
 } from "../../models/prediction.model.js";
 import { AppError } from "../../shared/errors/app-error.js";
 import {
+  isDuplicateKeyError,
+  isTransactionUnsupportedError,
+} from "../../shared/errors/mongo-errors.js";
+import {
   bucketForRuns,
   scorePrediction,
 } from "../scoring/scoring.js";
@@ -22,40 +26,6 @@ let transactionsAvailable: boolean | null = null;
 
 export function resetPredictionTransactionSupportCache(): void {
   transactionsAvailable = null;
-}
-
-function isDuplicateKeyError(error: unknown): boolean {
-  return (
-    typeof error === "object" &&
-    error !== null &&
-    "code" in error &&
-    (error as { code?: unknown }).code === 11000
-  );
-}
-
-function isTransactionUnsupportedError(error: unknown): boolean {
-  if (typeof error !== "object" || error === null) return false;
-  const candidate = error as {
-    code?: unknown;
-    codeName?: unknown;
-    message?: unknown;
-  };
-  if (candidate.code === 20) return true;
-  if (
-    typeof candidate.codeName === "string" &&
-    /IllegalOperation/i.test(candidate.codeName)
-  ) {
-    return true;
-  }
-  const message =
-    typeof candidate.message === "string"
-      ? candidate.message.toLowerCase()
-      : "";
-  return (
-    message.includes("transaction numbers are only allowed on a replica set") ||
-    message.includes("transactions are not supported") ||
-    message.includes("does not support transactions")
-  );
 }
 
 function withSession<T extends { session(session: ClientSession): T }>(
@@ -140,6 +110,20 @@ function validateEligibleMatch(
   if (!isOverEligible(match, input)) {
     throw new AppError(409, "PREDICTION_LOCKED", "The over has already started");
   }
+}
+
+export async function getUserPredictions(matchId: string, userId: string) {
+  const exists = await MatchModel.exists({ _id: matchId });
+  if (!exists) {
+    throw new AppError(404, "MATCH_NOT_FOUND", "Match not found");
+  }
+  const records = await PredictionModel.find({ matchId, userId })
+    .sort({ innings: -1, overIndex: -1 })
+    .limit(50)
+    .lean();
+  return records.map((record) =>
+    serializePrediction(record as Prediction & { _id?: unknown }),
+  );
 }
 
 export async function submitPrediction(

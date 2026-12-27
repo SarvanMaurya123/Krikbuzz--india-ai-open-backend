@@ -5,15 +5,8 @@ import {
   type FetchLike,
 } from "../providers/ai/gemini.provider.js";
 import {
-  MistralModerationProvider,
-  type MistralFetchLike,
-} from "../providers/ai/mistral.provider.js";
-import {
-  OpenRouterModerationProvider,
-  type OpenRouterFetchLike,
-} from "../providers/ai/openrouter.provider.js";
-import {
   LocalModerationProvider,
+  ResilientModerationProvider,
   getModerationProvider,
 } from "../providers/ai/moderation.provider.js";
 
@@ -31,26 +24,6 @@ function textResponse(text: string, ok = true, status = 200) {
     ok,
     status,
   );
-}
-
-function mistralResponse(content: string, ok = true, status = 200) {
-  return {
-    ok,
-    status,
-    json: vi.fn().mockResolvedValue({
-      choices: [{ message: { content } }],
-    }),
-  };
-}
-
-function openRouterResponse(content: string, ok = true, status = 200) {
-  return {
-    ok,
-    status,
-    json: vi.fn().mockResolvedValue({
-      choices: [{ message: { content } }],
-    }),
-  };
 }
 
 describe("GeminiModerationProvider", () => {
@@ -175,109 +148,6 @@ describe("GeminiModerationProvider", () => {
   });
 });
 
-describe("MistralModerationProvider", () => {
-  it("parses moderation responses and sends the Mistral API request", async () => {
-    const fetchImpl = vi
-      .fn<MistralFetchLike>()
-      .mockResolvedValueOnce(mistralResponse('{"allowed":true}'))
-      .mockResolvedValueOnce(
-        mistralResponse('```json\n{"allowed":false,"reasonCode":"ABUSE"}\n```'),
-      );
-    const provider = new MistralModerationProvider({
-      apiKey: "test-key",
-      model: "mistral-large-latest",
-      fetchImpl,
-    });
-
-    await expect(provider.moderateText("Great shot!")).resolves.toEqual({
-      status: "approved",
-      provider: "mistral",
-      reasonCode: undefined,
-    });
-    await expect(provider.moderateText("Bad message")).resolves.toEqual({
-      status: "blocked",
-      provider: "mistral",
-      reasonCode: "ABUSE",
-    });
-
-    const [url, init] = fetchImpl.mock.calls[0]!;
-    expect(url).toBe("https://api.mistral.ai/v1/chat/completions");
-    expect(init.headers.authorization).toBe("Bearer test-key");
-    expect(init.body).toContain("mistral-large-latest");
-    expect(init.body).toContain("Great shot!");
-  });
-
-  it("retries transient failures and rejects malformed output", async () => {
-    const fetchImpl = vi
-      .fn<MistralFetchLike>()
-      .mockResolvedValueOnce(mistralResponse("", false, 429))
-      .mockResolvedValueOnce(mistralResponse("not-json"));
-    const provider = new MistralModerationProvider({
-      apiKey: "test-key",
-      model: "mistral-large-latest",
-      maxAttempts: 2,
-      fetchImpl,
-    });
-
-    await expect(provider.moderateText("Hello")).rejects.toBeInstanceOf(
-      ModerationUnavailableError,
-    );
-    expect(fetchImpl).toHaveBeenCalledTimes(2);
-  });
-});
-
-describe("OpenRouterModerationProvider", () => {
-  it("parses moderation responses and sends the OpenRouter request", async () => {
-    const fetchImpl = vi
-      .fn<OpenRouterFetchLike>()
-      .mockResolvedValueOnce(openRouterResponse('{"allowed":true}'))
-      .mockResolvedValueOnce(
-        openRouterResponse(
-          '```json\n{"allowed":false,"reasonCode":"ABUSE"}\n```',
-        ),
-      );
-    const provider = new OpenRouterModerationProvider({
-      apiKey: "test-key",
-      model: "google/gemma-4-26b-a4b-it:free",
-      fetchImpl,
-    });
-
-    await expect(provider.moderateText("Great shot!")).resolves.toEqual({
-      status: "approved",
-      provider: "openrouter",
-      reasonCode: undefined,
-    });
-    await expect(provider.moderateText("Bad message")).resolves.toEqual({
-      status: "blocked",
-      provider: "openrouter",
-      reasonCode: "ABUSE",
-    });
-
-    const [url, init] = fetchImpl.mock.calls[0]!;
-    expect(url).toBe("https://openrouter.ai/api/v1/chat/completions");
-    expect(init.headers.authorization).toBe("Bearer test-key");
-    expect(init.body).toContain("google/gemma-4-26b-a4b-it:free");
-    expect(init.body).toContain("Great shot!");
-  });
-
-  it("rejects malformed output after bounded attempts", async () => {
-    const fetchImpl = vi
-      .fn<OpenRouterFetchLike>()
-      .mockResolvedValue(openRouterResponse("not-json"));
-    const provider = new OpenRouterModerationProvider({
-      apiKey: "test-key",
-      model: "google/gemma-4-26b-a4b-it:free",
-      maxAttempts: 2,
-      fetchImpl,
-    });
-
-    await expect(provider.moderateText("Hello")).rejects.toBeInstanceOf(
-      ModerationUnavailableError,
-    );
-    expect(fetchImpl).toHaveBeenCalledTimes(2);
-  });
-});
-
 describe("LocalModerationProvider", () => {
   it("blocks abusive content and prompt injection but approves normal chat", async () => {
     const provider = new LocalModerationProvider();
@@ -300,5 +170,35 @@ describe("LocalModerationProvider", () => {
 
   it("uses local moderation in the test environment", () => {
     expect(getModerationProvider()).toBeInstanceOf(LocalModerationProvider);
+  });
+});
+
+describe("ResilientModerationProvider", () => {
+  it("blocks abusive content immediately and falls back on primary 429 errors", async () => {
+    const primary = {
+      moderateText: vi
+        .fn()
+        .mockRejectedValue(
+          new ModerationUnavailableError("Moderation provider returned HTTP 429"),
+        ),
+    };
+    const provider = new ResilientModerationProvider(primary, "gemini", 10_000);
+
+    await expect(provider.moderateText("you are an idiot")).resolves.toMatchObject({
+      status: "blocked",
+      provider: "local",
+      reasonCode: "ABUSE",
+    });
+    expect(primary.moderateText).not.toHaveBeenCalled();
+
+    await expect(
+      provider.moderateText("Who is the top wicket-taker?"),
+    ).resolves.toEqual({ status: "approved", provider: "local" });
+    expect(primary.moderateText).toHaveBeenCalledTimes(1);
+
+    await expect(
+      provider.moderateText("Great bowling!"),
+    ).resolves.toEqual({ status: "approved", provider: "local" });
+    expect(primary.moderateText).toHaveBeenCalledTimes(1);
   });
 });

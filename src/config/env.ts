@@ -32,13 +32,9 @@ const envSchema = z.object({
     .default(7 * 24 * 60 * 60 * 1000),
   PASSWORD_HASH_COST: z.coerce.number().int().min(10).max(15).default(12),
 
-  AI_PROVIDER: z.enum(["gemini", "mistral", "openrouter"]).default("gemini"),
+  AI_PROVIDER: z.enum(["gemini"]).default("gemini"),
   GEMINI_API_KEY: z.string().default(""),
   GEMINI_MODEL: z.string().default(""),
-  MISTRAL_API_KEY: z.string().default(""),
-  MISTRAL_MODEL: z.string().default(""),
-  OPENROUTER_API_KEY: z.string().default(""),
-  OPENROUTER_MODEL: z.string().default(""),
   MODERATION_TIMEOUT_MS: z.coerce.number().int().min(100).max(30_000).default(3000),
   MODERATION_MAX_ATTEMPTS: z.coerce.number().int().min(1).max(3).default(2),
 

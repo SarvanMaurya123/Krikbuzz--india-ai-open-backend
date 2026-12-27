@@ -42,8 +42,9 @@ authRouter.post("/signup", async (req, res, next) => {
       req,
       "Too many signup attempts. Try again later",
     );
-    const user = await signup(input);
-    res.status(201).json({ user });
+    const result = await signup(input);
+    setAuthCookies(res, result);
+    res.status(201).json({ token: result.token, user: result.user });
   } catch (error) {
     next(error);
   }

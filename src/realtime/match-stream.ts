@@ -1,11 +1,30 @@
 import { logger } from "../config/logger.js";
 import type { Ball } from "../models/ball.model.js";
-import type { ChatEvent, CommentaryEvent } from "./protocol.js";
+import type {
+  ChatEvent,
+  CommentaryEvent,
+  InningsSummaryEvent,
+  LeaderboardEvent,
+  PresenceEvent,
+  ReactionEvent,
+} from "./protocol.js";
+
+export type NonBallStreamEvent =
+  | ChatEvent
+  | CommentaryEvent
+  | InningsSummaryEvent
+  | PresenceEvent
+  | ReactionEvent
+  | LeaderboardEvent;
 
 export type MatchStreamEvent =
   | { type: "ball"; ball: Ball }
   | { type: "chat"; event: ChatEvent }
-  | { type: "commentary"; event: CommentaryEvent };
+  | { type: "commentary"; event: CommentaryEvent }
+  | { type: "innings_summary"; event: InningsSummaryEvent }
+  | { type: "presence"; event: PresenceEvent }
+  | { type: "reaction"; event: ReactionEvent }
+  | { type: "leaderboard"; event: LeaderboardEvent };
 
 export type MatchEventListener = (event: MatchStreamEvent) => void;
 
@@ -44,6 +63,30 @@ export class MatchStream {
 
   publishCommentary(event: CommentaryEvent): void {
     this.emitEvent(event.matchId, { type: "commentary", event });
+  }
+
+  publishInningsSummary(event: InningsSummaryEvent): void {
+    this.emitEvent(event.matchId, { type: "innings_summary", event });
+  }
+
+  publishPresence(event: PresenceEvent): void {
+    this.emitEvent(event.matchId, { type: "presence", event });
+  }
+
+  publishReaction(event: ReactionEvent): void {
+    this.emitEvent(event.matchId, { type: "reaction", event });
+  }
+
+  publishLeaderboard(event: LeaderboardEvent): void {
+    this.emitEvent(event.matchId, { type: "leaderboard", event });
+  }
+
+  totalSubscriberCount(): number {
+    let total = 0;
+    for (const set of this.listeners.values()) {
+      total += set.size;
+    }
+    return total;
   }
 
   subscriberCount(matchId: string): number {

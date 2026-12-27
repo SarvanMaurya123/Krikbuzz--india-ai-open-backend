@@ -2,8 +2,11 @@ import { WebSocket } from "ws";
 import { logger } from "../config/logger.js";
 import { BallModel, type Ball } from "../models/ball.model.js";
 import { MatchModel } from "../models/match.model.js";
-import { matchStream } from "./match-stream.js";
-import { toBallEvent, type ChatEvent, type CommentaryEvent } from "./protocol.js";
+import {
+  matchStream,
+  type NonBallStreamEvent,
+} from "./match-stream.js";
+import { toBallEvent } from "./protocol.js";
 
 export const DEFAULT_REPLAY_PAGE_SIZE = 500;
 export const DEFAULT_QUEUE_LIMIT = 2000;
@@ -27,7 +30,7 @@ export class ReplayCoordinator {
   private readonly maxBufferedBytes: number;
   private lastSentSeq: number;
   private readonly queue: Ball[] = [];
-  private readonly pendingEvents: Array<ChatEvent | CommentaryEvent> = [];
+  private readonly pendingEvents: NonBallStreamEvent[] = [];
   private replaying = true;
   private pumping = false;
   private disposed = false;
@@ -156,7 +159,7 @@ export class ReplayCoordinator {
     }
   }
 
-  private onLiveNonBallEvent(event: ChatEvent | CommentaryEvent): void {
+  private onLiveNonBallEvent(event: NonBallStreamEvent): void {
     if (this.disposed || event.matchId !== this.matchId) return;
 
     if (this.queue.length + this.pendingEvents.length >= this.queueLimit) {
@@ -245,9 +248,7 @@ export class ReplayCoordinator {
     this.lastSentSeq = ball.seq;
   }
 
-  private async sendNonBallEvent(
-    event: ChatEvent | CommentaryEvent,
-  ): Promise<void> {
+  private async sendNonBallEvent(event: NonBallStreamEvent): Promise<void> {
     if (this.disposed) return;
     await this.sendRaw(JSON.stringify(event));
   }

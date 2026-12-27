@@ -62,7 +62,10 @@ async function start(): Promise<void> {
   }
 
   const server = createServer(createApp());
-  const webSocketService = attachWebSocketServer(server);
+  const webSocketService = attachWebSocketServer(server, {
+    enablePresence: true,
+    presenceDebounceMs: 500,
+  });
   server.listen(env.PORT, () => {
     logger.info({ port: env.PORT }, "Server started");
   });

@@ -17,6 +17,7 @@ import {
 import { publishCommentaryEvent } from "../realtime/event-publisher.js";
 import type { CommentaryEvent } from "../realtime/protocol.js";
 import { AppError } from "../shared/errors/app-error.js";
+import { isDuplicateKeyError } from "../shared/errors/mongo-errors.js";
 
 export interface CommentaryWorkerOptions {
   ownerId?: string;
@@ -42,15 +43,6 @@ interface PersistedCommentary {
   text: string;
   provider: string;
   createdAt: Date;
-}
-
-function isDuplicateKeyError(error: unknown): boolean {
-  return (
-    typeof error === "object" &&
-    error !== null &&
-    "code" in error &&
-    (error as { code?: unknown }).code === 11000
-  );
 }
 
 async function leanResult<T>(query: unknown): Promise<T | null> {
@@ -120,6 +112,8 @@ function buildCommentaryInput(
     seq: ball.seq,
     innings: ball.innings,
     over: ball.overIndex,
+    overNumber: ball.overIndex + 1,
+    overDisplay: `${ball.overIndex}.${ball.deliveryInOver}`,
     deliveryInOver: ball.deliveryInOver,
     totalRuns: ball.totalRuns,
     batterId: ball.batterId,
